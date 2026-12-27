@@ -194,6 +194,9 @@ var (
 	Actions ObjectStorage = uninitializedStorage
 	// ActionsArtifacts Artifacts represents actions artifacts storage
 	ActionsArtifacts ObjectStorage = uninitializedStorage
+
+	// OrgFiles represents organization docs/netdisk storage
+	OrgFiles ObjectStorage = uninitializedStorage
 )
 
 // Init init the storage
@@ -206,6 +209,7 @@ func Init() error {
 		initRepoArchives,
 		initPackages,
 		initActions,
+		initOrgFiles,
 	} {
 		if err := f(); err != nil {
 			return err
@@ -287,5 +291,15 @@ func initActions() (err error) {
 	}
 	log.Info("Initialising ActionsArtifacts storage with type: %s", setting.Actions.ArtifactStorage.Type)
 	ActionsArtifacts, err = NewStorage(setting.Actions.ArtifactStorage.Type, setting.Actions.ArtifactStorage)
+	return err
+}
+
+func initOrgFiles() (err error) {
+	if !setting.OrgFile.Enabled {
+		OrgFiles = discardStorage("OrgFile isn't enabled")
+		return nil
+	}
+	log.Info("Initialising OrgFiles storage with type: %s", setting.OrgFile.Storage.Type)
+	OrgFiles, err = NewStorage(setting.OrgFile.Storage.Type, setting.OrgFile.Storage)
 	return err
 }

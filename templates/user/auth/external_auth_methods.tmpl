@@ -1,7 +1,7 @@
 <div id="external-login-navigator" class="tw-py-1 tw-flex tw-flex-col tw-gap-3">
 	{{range $provider := .OAuth2Providers}}
 		<a class="ui button external-login-link tw-gap-3" data-require-appurl-check="true" rel="nofollow" href="{{AppSubUrl}}/user/oauth2/{{$provider.DisplayName | PathEscape}}">
-			{{$provider.IconHTML 24}} {{ctx.Locale.Tr "sign_in_with_provider" $provider.DisplayName}}
+			{{$provider.IconHTML 24}} {{if and $.PageIsSignUp (not $.DisableRegistration)}}{{ctx.Locale.Tr "sign_up_with_provider" $provider.DisplayName}}{{else}}{{ctx.Locale.Tr "sign_in_with_provider" $provider.DisplayName}}{{end}}
 		</a>
 	{{end}}
 	{{if .EnableOpenIDSignIn}}

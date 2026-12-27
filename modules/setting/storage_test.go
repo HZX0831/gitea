@@ -10,6 +10,32 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+func TestOrgFileDriveStorage(t *testing.T) {
+	previous := OrgFile
+	defer func() { OrgFile = previous }()
+	cfg, err := NewConfigProviderFromData(`
+[storage.gdrive]
+STORAGE_TYPE = gdrive
+GDRIVE_CLIENT_ID = client
+GDRIVE_CLIENT_SECRET = secret
+GDRIVE_REFRESH_TOKEN = token
+GDRIVE_ROOT_FOLDER_ID = folder
+[orgfile]
+ENABLED = true
+STORAGE_TYPE = gdrive
+GDRIVE_BASE_PATH = orgfiles/
+`)
+	assert.NoError(t, err)
+	assert.NoError(t, loadOrgFileFrom(cfg))
+	assert.True(t, OrgFile.ImageHostingEnabled())
+	shadow := OrgFile.Storage.ToShadowCopy()
+	assert.Equal(t, "******", shadow.GDriveConfig.ClientSecret)
+	assert.Equal(t, "******", shadow.GDriveConfig.RefreshToken)
+	assert.Equal(t, GDriveStorageConfig{
+		ClientID: "client", ClientSecret: "secret", RefreshToken: "token", RootFolderID: "folder", BasePath: "orgfiles/", UploadChunkSize: 8,
+	}, OrgFile.Storage.GDriveConfig)
+}
+
 func Test_getStorageMultipleName(t *testing.T) {
 	iniStr := `
 [lfs]

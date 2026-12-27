@@ -6,6 +6,7 @@ package setting
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -21,12 +22,15 @@ const (
 	MinioStorageType StorageType = "minio"
 	// AzureBlobStorageType is the type descriptor for azure blob storage
 	AzureBlobStorageType StorageType = "azureblob"
+	// GDriveStorageType is the type descriptor for Google Drive storage
+	GDriveStorageType StorageType = "gdrive"
 )
 
 var storageTypes = []StorageType{
 	LocalStorageType,
 	MinioStorageType,
 	AzureBlobStorageType,
+	GDriveStorageType,
 }
 
 // IsValidStorageType returns true if the given storage type is valid
@@ -77,19 +81,40 @@ func (cfg *AzureBlobStorageConfig) ToShadow() {
 	}
 }
 
+// GDriveStorageConfig represents the configuration for Google Drive storage
+type GDriveStorageConfig struct {
+	ClientID        string `ini:"GDRIVE_CLIENT_ID" json:",omitempty"`
+	ClientSecret    string `ini:"GDRIVE_CLIENT_SECRET" json:",omitempty"`
+	RefreshToken    string `ini:"GDRIVE_REFRESH_TOKEN" json:",omitempty"`
+	RootFolderID    string `ini:"GDRIVE_ROOT_FOLDER_ID" json:",omitempty"`
+	BasePath        string `ini:"GDRIVE_BASE_PATH" json:",omitempty"`
+	UploadChunkSize int    `ini:"GDRIVE_UPLOAD_CHUNK_SIZE" json:",omitempty"` // MiB
+}
+
+func (cfg *GDriveStorageConfig) ToShadow() {
+	if cfg.ClientSecret != "" {
+		cfg.ClientSecret = "******"
+	}
+	if cfg.RefreshToken != "" {
+		cfg.RefreshToken = "******"
+	}
+}
+
 // Storage represents configuration of storages
 type Storage struct {
-	Type            StorageType            // local or minio or azureblob
+	Type            StorageType            // local or minio or azureblob or gdrive
 	Path            string                 `json:",omitempty"` // for local type
 	TemporaryPath   string                 `json:",omitempty"`
 	MinioConfig     MinioStorageConfig     // for minio type
 	AzureBlobConfig AzureBlobStorageConfig // for azureblob type
+	GDriveConfig    GDriveStorageConfig    // for gdrive type
 }
 
 func (storage *Storage) ToShadowCopy() Storage {
 	shadowStorage := *storage
 	shadowStorage.MinioConfig.ToShadow()
 	shadowStorage.AzureBlobConfig.ToShadow()
+	shadowStorage.GDriveConfig.ToShadow()
 	return shadowStorage
 }
 
@@ -142,6 +167,8 @@ func getStorage(rootCfg ConfigProvider, name, typ string, sec ConfigSection) (*S
 		return getStorageForMinio(targetSec, overrideSec, tp, name)
 	case string(AzureBlobStorageType):
 		return getStorageForAzureBlob(targetSec, overrideSec, tp, name)
+	case string(GDriveStorageType):
+		return getStorageForGDrive(targetSec, overrideSec, tp, name)
 	default:
 		return nil, fmt.Errorf("unsupported storage type %q", targetType)
 	}
@@ -338,4 +365,61 @@ func getStorageForAzureBlob(targetSec, overrideSec ConfigSection, tp targetSecTy
 		storage.AzureBlobConfig.BasePath = defaultPath
 	}
 	return &storage, nil
+}
+
+func getStorageForGDrive(targetSec, overrideSec ConfigSection, tp targetSecType, name string) (*Storage, error) {
+	var storage Storage
+	storage.Type = GDriveStorageType
+	if err := targetSec.MapTo(&storage.GDriveConfig); err != nil {
+		return nil, fmt.Errorf("map gdrive config failed: %w", err)
+	}
+
+	var defaultPath string
+	if storage.GDriveConfig.BasePath != "" {
+		if tp == targetSecIsStorage || tp == targetSecIsDefault {
+			defaultPath = strings.TrimSuffix(storage.GDriveConfig.BasePath, "/") + "/" + name + "/"
+		} else {
+			defaultPath = storage.GDriveConfig.BasePath
+		}
+	}
+	if defaultPath == "" {
+		defaultPath = name + "/"
+	}
+
+	if overrideSec != nil {
+		storage.GDriveConfig.RootFolderID = ConfigSectionKeyString(overrideSec, "GDRIVE_ROOT_FOLDER_ID", storage.GDriveConfig.RootFolderID)
+		storage.GDriveConfig.BasePath = ConfigSectionKeyString(overrideSec, "GDRIVE_BASE_PATH", defaultPath)
+		storage.GDriveConfig.ClientID = ConfigSectionKeyString(overrideSec, "GDRIVE_CLIENT_ID", storage.GDriveConfig.ClientID)
+		storage.GDriveConfig.ClientSecret = ConfigSectionKeyString(overrideSec, "GDRIVE_CLIENT_SECRET", storage.GDriveConfig.ClientSecret)
+		storage.GDriveConfig.RefreshToken = ConfigSectionKeyString(overrideSec, "GDRIVE_REFRESH_TOKEN", storage.GDriveConfig.RefreshToken)
+	} else {
+		storage.GDriveConfig.BasePath = defaultPath
+	}
+
+	// Credentials may be provided via environment variables instead of app.ini
+	if storage.GDriveConfig.ClientID == "" {
+		storage.GDriveConfig.ClientID = firstNonEmptyEnv("GDRIVE_CLIENT_ID", "CLIENT_ID", "GOOGLE_CLIENT_ID")
+	}
+	if storage.GDriveConfig.ClientSecret == "" {
+		storage.GDriveConfig.ClientSecret = firstNonEmptyEnv("GDRIVE_CLIENT_SECRET", "CLIENT_SECRET", "GOOGLE_CLIENT_SECRET")
+	}
+	if storage.GDriveConfig.RefreshToken == "" {
+		storage.GDriveConfig.RefreshToken = firstNonEmptyEnv("GDRIVE_REFRESH_TOKEN", "REFRESH_TOKEN", "GOOGLE_REFRESH_TOKEN")
+	}
+	if storage.GDriveConfig.RootFolderID == "" {
+		storage.GDriveConfig.RootFolderID = firstNonEmptyEnv("GDRIVE_ROOT_FOLDER_ID", "GDRIVE_FOLDER_ID")
+	}
+	if storage.GDriveConfig.UploadChunkSize <= 0 {
+		storage.GDriveConfig.UploadChunkSize = 8
+	}
+	return &storage, nil
+}
+
+func firstNonEmptyEnv(names ...string) string {
+	for _, name := range names {
+		if v := os.Getenv(name); v != "" {
+			return v
+		}
+	}
+	return ""
 }

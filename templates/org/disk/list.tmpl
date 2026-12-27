@@ -1,0 +1,90 @@
+{{template "base/head" .}}
+<div role="main" aria-label="{{.Title}}" class="page-content organization disk">
+	{{template "org/header" .}}
+	<div class="ui container">
+		{{template "base/alert" .}}
+		<div class="flex-text-block tw-mb-3">
+			<div class="tw-flex-1">
+				{{if .Parent}}
+					<a href="{{.OrgLink}}/disk?parent={{.Parent.ParentID}}">{{svg "octicon-arrow-left"}}</a>
+					{{.Parent.Name}}
+				{{else}}
+					{{ctx.Locale.Tr "org.disk"}}
+				{{end}}
+			</div>
+		</div>
+		{{if .CanWrite}}
+		<div class="ui segment">
+			<form class="ui form form-fetch-action" action="{{.OrgLink}}/disk/upload" method="post" enctype="multipart/form-data">
+				<input type="hidden" name="parent" value="{{.ParentID}}">
+				<div class="flex-text-block">
+					<input type="file" name="file" required>
+					<button type="submit" class="ui primary button">{{ctx.Locale.Tr "org.disk.upload"}}</button>
+				</div>
+				<label><input type="checkbox" name="overwrite">{{ctx.Locale.Tr "org.disk.overwrite"}}</label>
+				{{if gt .MaxFileSize 0}}<div class="help">{{ctx.Locale.Tr "org.disk.max_size" .MaxFileSize}}</div>{{end}}
+			</form>
+			<form class="ui form form-fetch-action tw-mt-3" action="{{.OrgLink}}/disk/mkdir" method="post">
+				<input type="hidden" name="parent" value="{{.ParentID}}">
+				<div class="flex-text-block">
+					<input type="text" name="name" placeholder="{{ctx.Locale.Tr "org.disk.folder_name"}}" required>
+					<button type="submit" class="ui button">{{ctx.Locale.Tr "org.disk.mkdir"}}</button>
+				</div>
+			</form>
+		</div>
+		{{end}}
+		<table class="ui table">
+			<thead>
+				<tr>
+					<th>{{ctx.Locale.Tr "org.disk.name"}}</th>
+					<th>{{ctx.Locale.Tr "org.disk.size"}}</th>
+					<th>{{ctx.Locale.Tr "org.disk.actions"}}</th>
+				</tr>
+			</thead>
+			<tbody>
+				{{range .Files}}
+				<tr>
+					<td>
+						{{if .IsDir}}
+							{{svg "octicon-file-directory" 20}} <a href="{{$.OrgLink}}/disk?parent={{.ID}}">{{.Name}}</a>
+						{{else}}
+							{{svg "octicon-file" 20}} <a href="{{$.OrgLink}}/disk/file/{{.ID}}">{{.Name}}</a>
+						{{end}}
+					</td>
+					<td>{{if not .IsDir}}{{FormatByteSize .Size}}{{end}}</td>
+					<td>
+						{{if index $.Writable .ID}}
+							{{$file := .}}
+							<details>
+								<summary>{{ctx.Locale.Tr "edit"}}</summary>
+								<form class="ui form form-fetch-action tw-my-2" action="{{$.BaseURL}}/{{.ID}}/rename" method="post">
+									<input type="hidden" name="view_parent" value="{{$.ParentID}}">
+									<div class="flex-text-block">
+										<input type="text" name="name" value="{{.Name}}" aria-label="{{ctx.Locale.Tr "org.disk.name"}}" required>
+										<button type="submit" class="ui mini button">{{ctx.Locale.Tr "org.disk.rename"}}</button>
+									</div>
+								</form>
+								{{if $.Destinations}}
+								<form class="ui form form-fetch-action tw-mb-2" action="{{$.BaseURL}}/{{.ID}}/move" method="post">
+									<div class="flex-text-block">
+										<select name="parent" aria-label="{{ctx.Locale.Tr "org.disk.move"}}" required>
+											<option value="" disabled selected>{{ctx.Locale.Tr "org.disk.destination"}}</option>
+											{{range $.Destinations}}{{if and (ne .ID $file.ParentID) (ne .ID $file.ID)}}<option value="{{.ID}}">{{.Path}}</option>{{end}}{{end}}
+										</select>
+										<button type="submit" class="ui mini button">{{ctx.Locale.Tr "org.disk.move"}}</button>
+									</div>
+								</form>
+								{{end}}
+								{{template "org/files_delete" (dict "BaseURL" $.BaseURL "File" . "ParentID" $.ParentID)}}
+							</details>
+						{{end}}
+					</td>
+				</tr>
+				{{else}}
+				<tr><td colspan="3">{{ctx.Locale.Tr "org.disk.empty"}}</td></tr>
+				{{end}}
+			</tbody>
+		</table>
+	</div>
+</div>
+{{template "base/footer" .}}

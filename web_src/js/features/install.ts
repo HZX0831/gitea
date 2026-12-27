@@ -54,6 +54,13 @@ function initPreInstall() {
     appUrl.value = window.location.href;
   }
 
+  const callback = document.querySelector<HTMLInputElement>('#github_callback')!;
+  const updateCallback = () => {
+    callback.value = `${appUrl.value.replace(/\/*$/, '/')}user/oauth2/GitHub/callback`;
+  };
+  appUrl.addEventListener('input', updateCallback);
+  updateCallback();
+
   document.querySelector<HTMLInputElement>('#disable-registration input')!.addEventListener('change', function () {
     if (this.checked) {
       document.querySelector<HTMLInputElement>('#enable-captcha input')!.checked = false;

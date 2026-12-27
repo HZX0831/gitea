@@ -7,6 +7,9 @@ import (
 	"context"
 
 	"gitea.dev/models/unit"
+
+	_ "gitea.dev/models/orgacl" // register organization storage tables
+	_ "gitea.dev/models/orgfile"
 )
 
 // Init initialize model

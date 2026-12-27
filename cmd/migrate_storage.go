@@ -13,6 +13,7 @@ import (
 	actions_model "gitea.dev/models/actions"
 	"gitea.dev/models/db"
 	git_model "gitea.dev/models/git"
+	orgfile_model "gitea.dev/models/orgfile"
 	packages_model "gitea.dev/models/packages"
 	repo_model "gitea.dev/models/repo"
 	user_model "gitea.dev/models/user"
@@ -36,13 +37,13 @@ func newMigrateStorageCommand() *cli.Command {
 				Name:    "type",
 				Aliases: []string{"t"},
 				Value:   "",
-				Usage:   "Type of stored files to copy.  Allowed types: 'attachments', 'lfs', 'avatars', 'repo-avatars', 'repo-archivers', 'packages', 'actions-log', 'actions-artifacts'",
+				Usage:   "Type of stored files to copy.  Allowed types: 'attachments', 'lfs', 'avatars', 'repo-avatars', 'repo-archivers', 'packages', 'actions-log', 'actions-artifacts', 'orgfiles'",
 			},
 			&cli.StringFlag{
 				Name:    "storage",
 				Aliases: []string{"s"},
 				Value:   "",
-				Usage:   "New storage type: local (default), minio or azureblob",
+				Usage:   "New storage type: local (default), minio, azureblob or gdrive",
 			},
 			&cli.StringFlag{
 				Name:    "path",
@@ -124,6 +125,32 @@ func newMigrateStorageCommand() *cli.Command {
 				Name:  "azureblob-base-path",
 				Value: "",
 				Usage: "Azure Blob storage base path",
+			},
+			// Google Drive storage special configurations
+			&cli.StringFlag{
+				Name:  "gdrive-client-id",
+				Value: "",
+				Usage: "Google Drive OAuth client ID",
+			},
+			&cli.StringFlag{
+				Name:  "gdrive-client-secret",
+				Value: "",
+				Usage: "Google Drive OAuth client secret",
+			},
+			&cli.StringFlag{
+				Name:  "gdrive-refresh-token",
+				Value: "",
+				Usage: "Google Drive OAuth refresh token",
+			},
+			&cli.StringFlag{
+				Name:  "gdrive-root-folder-id",
+				Value: "",
+				Usage: "Google Drive root folder ID",
+			},
+			&cli.StringFlag{
+				Name:  "gdrive-base-path",
+				Value: "",
+				Usage: "Google Drive base path",
 			},
 		},
 	}
@@ -214,6 +241,25 @@ func migrateActionsArtifacts(ctx context.Context, dstStorage storage.ObjectStora
 	})
 }
 
+func migrateOrgFiles(ctx context.Context, dstStorage storage.ObjectStorage) error {
+	if err := db.Iterate(ctx, nil, func(ctx context.Context, f *orgfile_model.OrgFile) error {
+		if f.StoragePath == "" || f.RootType == orgfile_model.RootTypeDoc {
+			return nil
+		}
+		_, err := storage.Copy(dstStorage, f.StoragePath, storage.OrgFiles, f.StoragePath)
+		return err
+	}); err != nil {
+		return err
+	}
+	return db.Iterate(ctx, nil, func(ctx context.Context, rev *orgfile_model.Revision) error {
+		if rev.StoragePath == "" {
+			return nil
+		}
+		_, err := storage.Copy(dstStorage, rev.StoragePath, storage.OrgFiles, rev.StoragePath)
+		return err
+	})
+}
+
 func runMigrateStorage(ctx context.Context, cmd *cli.Command) error {
 	if err := initDB(ctx); err != nil {
 		return err
@@ -279,6 +325,18 @@ func runMigrateStorage(ctx context.Context, cmd *cli.Command) error {
 					BasePath:    cmd.String("azureblob-base-path"),
 				},
 			})
+	case string(setting.GDriveStorageType):
+		dstStorage, err = storage.NewGDriveStorage(
+			ctx,
+			&setting.Storage{
+				GDriveConfig: setting.GDriveStorageConfig{
+					ClientID:     cmd.String("gdrive-client-id"),
+					ClientSecret: cmd.String("gdrive-client-secret"),
+					RefreshToken: cmd.String("gdrive-refresh-token"),
+					RootFolderID: cmd.String("gdrive-root-folder-id"),
+					BasePath:     cmd.String("gdrive-base-path"),
+				},
+			})
 	default:
 		return fmt.Errorf("unsupported storage type: %s", cmd.String("storage"))
 	}
@@ -295,6 +353,7 @@ func runMigrateStorage(ctx context.Context, cmd *cli.Command) error {
 		"packages":          migratePackages,
 		"actions-log":       migrateActionsLog,
 		"actions-artifacts": migrateActionsArtifacts,
+		"orgfiles":          migrateOrgFiles,
 	}
 
 	tp := strings.ToLower(cmd.String("type"))

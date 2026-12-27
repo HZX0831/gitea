@@ -265,11 +265,26 @@ func runDump(ctx context.Context, cmd *cli.Command) error {
 		excludes = append(excludes, setting.RepoRootPath)
 		excludes = append(excludes, setting.LFS.Storage.Path)
 		excludes = append(excludes, setting.Attachment.Storage.Path)
+		if setting.OrgFile.Enabled {
+			excludes = append(excludes, setting.OrgFile.Storage.Path)
+		}
 		excludes = append(excludes, setting.Packages.Storage.Path)
 		excludes = append(excludes, setting.RepoArchive.Storage.Path)
 		excludes = append(excludes, setting.Log.RootPath)
 		if err := dumper.AddRecursiveExclude("data", setting.AppDataPath, excludes); err != nil {
 			fatal("Failed to include data directory: %v", err)
+		}
+	}
+
+	if setting.OrgFile.Enabled {
+		if err := storage.OrgFiles.IterateObjects("", func(objPath string, object storage.Object) error {
+			info, err := object.Stat()
+			if err != nil {
+				return err
+			}
+			return dumper.AddFileByReader(object, info, path.Join("data", "orgfiles", objPath))
+		}); err != nil {
+			fatal("Failed to dump organization files: %v", err)
 		}
 	}
 

@@ -426,6 +426,13 @@ func registerWebRoutes(m *web.Router, webAuth *AuthMiddleware) {
 		}
 	}
 
+	orgFileEnabled := func(ctx *context.Context) {
+		if !setting.OrgFile.Enabled {
+			ctx.HTTPError(http.StatusNotFound)
+			return
+		}
+	}
+
 	feedEnabled := func(ctx *context.Context) {
 		if !setting.Other.EnableFeed {
 			ctx.HTTPError(http.StatusNotFound)
@@ -533,6 +540,7 @@ func registerWebRoutes(m *web.Router, webAuth *AuthMiddleware) {
 		m.Methods("GET, HEAD", "/*", public.FileHandlerFunc())
 	}, optionsCorsHandler())
 
+	m.Get("/-/images/{key}", org.ImagesEnabled, org.PublicImage)
 	m.Post("/-/markup", reqSignIn, web.Bind[*structs.MarkupOption](), misc.Markup)
 	m.Post("/-/web-banner/dismiss", misc.WebBannerDismiss)
 	m.Get("/-/web-theme/list", misc.WebThemeList)
@@ -1005,6 +1013,30 @@ func registerWebRoutes(m *web.Router, webAuth *AuthMiddleware) {
 			m.Get("/teams/-/search", org.SearchTeam)
 		}, context.OrgAssignment(context.OrgAssignmentOptions{RequireMember: true}))
 
+		// org docs and netdisk (access controlled by per-resource ACL)
+		m.Group("/{org}", func() {
+			m.Get("/docs", org.DocsList)
+			m.Get("/docs/new", org.DocsNew)
+			m.Post("/docs/new", org.DocsNewPost)
+			m.Get("/docs/{id}", org.DocsView)
+			m.Get("/docs/{id}/edit", org.DocsNew)
+			m.Post("/docs/{id}/edit", org.DocsNewPost)
+			m.Get("/docs/{id}/history", org.DocsHistory)
+			m.Get("/docs/{id}/download", org.DocsDownload)
+			m.Post("/docs/mkdir", org.Mkdir("docs"))
+			m.Post("/docs/{id}/delete", org.DeleteFile("docs"))
+			m.Get("/images", org.ImagesEnabled, org.Images)
+			m.Post("/images/upload", org.ImagesEnabled, org.ImageUpload)
+			m.Post("/images/{id}/delete", org.ImagesEnabled, org.DeleteFile("images"))
+			m.Get("/disk", org.DiskList)
+			m.Post("/disk/upload", org.DiskUpload)
+			m.Get("/disk/file/{id}", org.DiskDownload)
+			m.Post("/disk/mkdir", org.Mkdir("disk"))
+			m.Post("/disk/{id}/rename", org.DiskRename)
+			m.Post("/disk/{id}/move", org.DiskMove)
+			m.Post("/disk/{id}/delete", org.DeleteFile("disk"))
+		}, orgFileEnabled, context.OrgAssignment(context.OrgAssignmentOptions{RequireMember: true}))
+
 		// require owner permission
 		m.Group("/{org}", func() {
 			m.Get("/teams/new", org.NewTeam)
@@ -1062,6 +1094,11 @@ func registerWebRoutes(m *web.Router, webAuth *AuthMiddleware) {
 				}, actions.MustEnableActions)
 
 				m.Get("/audit_logs", org_setting.ViewAuditLogs)
+				m.Get("/permissions", orgFileEnabled, org.SettingsPermissions)
+				m.Post("/permissions", orgFileEnabled, org.SettingsPermissionsPost)
+				m.Post("/permissions/delete", orgFileEnabled, org.SettingsPermissionsDelete)
+				m.Get("/sharing", org.SettingsSharing)
+				m.Post("/sharing", org.SettingsSharingPost)
 
 				m.Post("/rename", web.Bind[*forms.RenameOrgForm](), org.SettingsRenamePost)
 				m.Post("/delete", org.SettingsDeleteOrgPost)

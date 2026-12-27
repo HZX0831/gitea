@@ -1,0 +1,38 @@
+{{template "base/head" .}}
+<div role="main" aria-label="{{.Title}}" class="page-content organization">
+	{{template "org/header" .}}
+	<div class="ui container">
+		{{template "base/alert" .}}
+		<h2 class="ui header">{{svg "octicon-image" 24}} {{ctx.Locale.Tr "org.images"}}</h2>
+		<p>{{ctx.Locale.Tr "org.images.public"}}</p>
+		{{if .CanWrite}}
+			<form class="ui form segment form-fetch-action" action="{{.BaseURL}}/upload" method="post" enctype="multipart/form-data">
+				<div class="flex-text-block tw-flex-wrap">
+					<input type="file" name="file" accept="image/png,image/jpeg,image/gif,image/webp" aria-label="{{ctx.Locale.Tr "org.images.upload"}}" required>
+					<button type="submit" class="ui primary button">{{svg "octicon-upload"}} {{ctx.Locale.Tr "org.images.upload"}}</button>
+				</div>
+				<div class="help">{{ctx.Locale.Tr "org.images.formats" .MaxImageSize}}</div>
+			</form>
+		{{end}}
+		<div class="tw-grid tw-gap-4 sm:tw-grid-cols-2 lg:tw-grid-cols-3">
+			{{range .Files}}
+				{{$url := printf "%s%s" $.PublicImageBase .Name}}
+				<div class="ui segment tw-m-0 tw-min-w-0">
+					<a href="{{$url}}" target="_blank" rel="noopener noreferrer"><img class="tw-w-full tw-h-48 tw-object-contain" loading="lazy" src="{{$url}}" alt="{{.Name}}"></a>
+					<div class="flex-left-right tw-my-2">
+						<span>{{FormatByteSize .Size}} · {{DateUtils.TimeSince .CreatedUnix}}</span>
+						{{if $.CanWrite}}{{template "org/files_delete" (dict "BaseURL" $.BaseURL "File" . "ParentID" $.ParentID)}}{{end}}
+					</div>
+					<div class="ui fluid input"><input type="text" aria-label="{{ctx.Locale.Tr "org.images.link"}}" value="{{$url}}" readonly></div>
+					<div class="flex-text-block tw-mt-2">
+						<button type="button" class="ui small button" data-clipboard-text="{{$url}}">{{svg "octicon-copy"}} {{ctx.Locale.Tr "copy_url"}}</button>
+						<button type="button" class="ui small button" data-clipboard-text="![]({{$url}})">{{svg "octicon-markdown"}} {{ctx.Locale.Tr "org.images.markdown"}}</button>
+					</div>
+				</div>
+			{{else}}
+				<div class="ui placeholder segment tw-col-span-full"><div class="ui icon header">{{svg "octicon-image" 32}} {{ctx.Locale.Tr "org.images.empty"}}</div></div>
+			{{end}}
+		</div>
+	</div>
+</div>
+{{template "base/footer" .}}

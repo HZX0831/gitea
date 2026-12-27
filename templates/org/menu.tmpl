@@ -44,6 +44,21 @@
 				{{end}}
 			</a>
 			{{end}}
+			{{if and .OrgFileAccess .OrgFileAccess.docs}}
+			<a class="{{if $.PageIsOrgDocs}}active {{end}}item" href="{{$.OrgLink}}/docs">
+				{{svg "octicon-file-directory"}} {{ctx.Locale.Tr "org.docs"}}
+			</a>
+			{{end}}
+			{{if and .OrgFileAccess .OrgFileAccess.disk}}
+			<a class="{{if $.PageIsOrgDisk}}active {{end}}item" href="{{$.OrgLink}}/disk">
+				{{svg "octicon-cloud"}} {{ctx.Locale.Tr "org.disk"}}
+			</a>
+			{{end}}
+			{{if and .ImageHostingEnabled .OrgFileAccess.images}}
+			<a class="{{if $.PageIsOrgImages}}active {{end}}item" href="{{$.OrgLink}}/images">
+				{{svg "octicon-image"}} {{ctx.Locale.Tr "org.images"}}
+			</a>
+			{{end}}
 			{{if and EnableTimetracking .IsOrganizationOwner}}
 			<a class="{{if $.PageIsOrgTimes}}active{{end}} item" href="{{$.OrgLink}}/worktime">
 				{{svg "octicon-clock"}} {{ctx.Locale.Tr "org.worktime"}}

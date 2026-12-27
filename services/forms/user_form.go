@@ -35,6 +35,13 @@ type InstallForm struct {
 	HTTPPort    string `binding:"TrimSpace;Required"`
 	AppURL      string `binding:"TrimSpace;Required"`
 
+	GitHubClientID     string `form:"github_client_id" binding:"TrimSpace"`
+	GitHubClientSecret string `form:"github_client_secret" binding:"TrimSpace"`
+	GDriveClientID     string `form:"gdrive_client_id" binding:"TrimSpace"`
+	GDriveClientSecret string `form:"gdrive_client_secret" binding:"TrimSpace"`
+	GDriveRefreshToken string `form:"gdrive_refresh_token" binding:"TrimSpace"`
+	GDriveRootFolderID string `form:"gdrive_root_folder_id" binding:"TrimSpace"`
+
 	SMTPAddr        string `binding:"TrimSpace"`
 	SMTPPort        string `binding:"TrimSpace"`
 	SMTPFrom        string `binding:"TrimSpace"`

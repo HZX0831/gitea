@@ -15,6 +15,7 @@ import (
 	"gitea.dev/modules/markup/markdown"
 	"gitea.dev/modules/setting"
 	"gitea.dev/modules/structs"
+	"gitea.dev/services/orgacl"
 )
 
 // Organization contains organization context
@@ -27,8 +28,9 @@ type Organization struct {
 	OrgLink          string
 	CanCreateOrgRepo bool
 
-	Team  *organization.Team
-	Teams []*organization.Team
+	FileAccess map[string]orgacl.Grants
+	Team       *organization.Team
+	Teams      []*organization.Team
 }
 
 func (org *Organization) CanWriteAnyRepoUnit(ctx *Context, unitType unit.Type) bool {
@@ -149,6 +151,16 @@ func OrgAssignment(orgAssignmentOpts OrgAssignmentOptions) func(ctx *Context) {
 		ctx.Data["IsOrganizationMember"] = ctx.Org.IsMember
 		ctx.Data["IsPackageEnabled"] = setting.Packages.Enabled
 		ctx.Data["IsRepoIndexerEnabled"] = setting.Indexer.RepoIndexerEnabled
+		ctx.Data["IsOrgFileEnabled"] = setting.OrgFile.Enabled
+		if setting.OrgFile.Enabled && ctx.Org.IsMember {
+			ctx.Org.FileAccess, err = orgacl.LoadGrants(ctx, org.ID, ctx.Doer.ID, ctx.Org.IsOwner)
+			if err != nil {
+				ctx.ServerError("LoadGrants", err)
+				return
+			}
+			ctx.Data["OrgFileAccess"] = ctx.Org.FileAccess
+			ctx.Data["ImageHostingEnabled"] = setting.OrgFile.ImageHostingEnabled()
+		}
 		ctx.Data["IsPublicMember"] = func(uid int64) bool {
 			is, _ := organization.IsPublicMembership(ctx, ctx.Org.Organization.ID, uid)
 			return is

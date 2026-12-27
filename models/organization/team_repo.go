@@ -21,6 +21,12 @@ type TeamRepo struct {
 	RepoID int64 `xorm:"UNIQUE(s) INDEX"`
 }
 
+func ListTeamRepositories(ctx context.Context, orgID int64) ([]*TeamRepo, error) {
+	var links []*TeamRepo
+	err := db.GetEngine(ctx).Where("org_id=?", orgID).Find(&links)
+	return links, err
+}
+
 // HasTeamRepo returns true if given repository belongs to team.
 func HasTeamRepo(ctx context.Context, orgID, teamID, repoID int64) bool {
 	has, _ := db.GetEngine(ctx).

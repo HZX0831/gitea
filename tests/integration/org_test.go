@@ -4,19 +4,24 @@
 package integration
 
 import (
+	"bytes"
 	"fmt"
+	"mime/multipart"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
 	auth_model "gitea.dev/models/auth"
 	"gitea.dev/models/db"
 	"gitea.dev/models/organization"
+	"gitea.dev/models/orgfile"
 	"gitea.dev/models/perm"
 	"gitea.dev/models/unit"
 	"gitea.dev/models/unittest"
 	user_model "gitea.dev/models/user"
 	"gitea.dev/modules/setting"
+	"gitea.dev/modules/storage"
 	api "gitea.dev/modules/structs"
 	"gitea.dev/modules/test"
 	"gitea.dev/tests"
@@ -36,6 +41,94 @@ func TestOrg(t *testing.T) {
 	t.Run("TeamSearch", testTeamSearch)
 	t.Run("TeamsPage", testTeamsPage)
 	t.Run("OrgSettings", testOrgSettings)
+}
+
+func TestOrgFiles(t *testing.T) {
+	defer tests.PrepareTestEnv(t)()
+	store, err := storage.NewLocalStorage(t.Context(), &setting.Storage{Path: t.TempDir()})
+	require.NoError(t, err)
+	defer test.MockVariableValue(&storage.OrgFiles, store)()
+	defer test.MockVariableValue(&setting.OrgFile, setting.OrgFileSettingType{Enabled: true, Storage: &setting.Storage{Type: setting.GDriveStorageType}, MaxHistoryNum: 2, MaxFileSize: 10})()
+	owner := loginUser(t, "user2")
+	member := loginUser(t, "user4")
+	const base = "/org/org3/"
+	get := func(s *TestSession, path string, status int) string {
+		t.Helper()
+		return s.MakeRequest(t, NewRequest(t, "GET", base+path), status).Body.String()
+	}
+	post := func(s *TestSession, path string, values map[string]string, status int) {
+		t.Helper()
+		s.MakeRequest(t, NewRequestWithValues(t, "POST", base+path, values), status)
+	}
+	for _, path := range []string{"docs", "docs/new", "disk", "settings/sharing", "settings/permissions", "images"} {
+		get(owner, path, http.StatusOK)
+	}
+	get(member, "docs", http.StatusNotFound)
+	post(owner, "docs/new", map[string]string{"parent": "0", "title": "Welcome", "content": "first"}, http.StatusOK)
+	f, err := orgfile.GetOrgFileByParentAndName(t.Context(), 3, orgfile.RootTypeDoc, 0, "Welcome")
+	require.NoError(t, err)
+	doc := "docs/" + strconv.FormatInt(f.ID, 10)
+	assert.Contains(t, get(owner, doc+"/edit", http.StatusOK), "first")
+	edit := map[string]string{"title": "Welcome", "content": "second", "base_revision": f.StoragePath}
+	post(owner, doc+"/edit", edit, http.StatusOK)
+	post(owner, doc+"/edit", edit, http.StatusBadRequest)
+	assert.Contains(t, get(owner, doc+"?version=1&compare=1", http.StatusOK), "first")
+	assert.Contains(t, get(owner, doc+"/history", http.StatusOK), "version=1")
+	post(owner, "settings/permissions", map[string]string{"resource": "docs", "subject": "team:2", "mode": "read", "resource_id": "0"}, http.StatusSeeOther)
+	assert.Contains(t, get(member, doc, http.StatusOK), "second")
+	get(member, doc+"/edit", http.StatusNotFound)
+	t.Run("OversizedDoc", func(t *testing.T) {
+		defer test.MockVariableValue(&setting.UI.MaxDisplayFileSize, int64(3))()
+		get(owner, doc+"/edit", http.StatusRequestEntityTooLarge)
+		get(owner, doc+"/download", http.StatusOK)
+	})
+	current, err := orgfile.GetOrgFileByID(t.Context(), f.ID)
+	require.NoError(t, err)
+	edit["base_revision"], edit["content"] = current.StoragePath, "third"
+	post(owner, doc+"/edit", edit, http.StatusOK)
+	get(owner, doc+"?version=1", http.StatusNotFound)
+	assert.Contains(t, get(member, doc+"?version=2", http.StatusOK), "second")
+	post(owner, "settings/permissions", map[string]string{"resource": "disk", "subject": "user:4", "mode": "write", "resource_id": "invalid"}, http.StatusBadRequest)
+	post(owner, "disk/mkdir", map[string]string{"name": "Shared", "parent": "0"}, http.StatusSeeOther)
+	dir, err := orgfile.GetOrgFileByParentAndName(t.Context(), 3, orgfile.RootTypeDisk, 0, "Shared")
+	require.NoError(t, err)
+	id := strconv.FormatInt(dir.ID, 10)
+	post(owner, "settings/permissions", map[string]string{"resource": "disk", "subject": "user:4", "mode": "write", "resource_id": id}, http.StatusSeeOther)
+	post(member, "disk/mkdir", map[string]string{"name": "Child", "parent": id}, http.StatusSeeOther)
+	child, err := orgfile.GetOrgFileByParentAndName(t.Context(), 3, orgfile.RootTypeDisk, dir.ID, "Child")
+	require.NoError(t, err)
+	post(member, fmt.Sprintf("disk/%d/move", child.ID), map[string]string{"parent": "0"}, http.StatusNotFound)
+	assert.Contains(t, get(member, "disk?parent="+id, http.StatusOK), "Child")
+	get(member, "images", http.StatusNotFound)
+	upload := func(content []byte, status int) {
+		t.Helper()
+		var body bytes.Buffer
+		writer := multipart.NewWriter(&body)
+		part, err := writer.CreateFormFile("file", "photo.png")
+		require.NoError(t, err)
+		_, err = part.Write(content)
+		require.NoError(t, err)
+		require.NoError(t, writer.Close())
+		req := NewRequestWithBody(t, "POST", base+"images/upload", &body)
+		req.Header.Set("Content-Type", writer.FormDataContentType())
+		owner.MakeRequest(t, req, status)
+	}
+	upload([]byte("<svg/>"), http.StatusBadRequest)
+	png := testGeneratePngBytes()
+	upload(png, http.StatusSeeOther)
+	files, err := orgfile.ListOrgFiles(t.Context(), 3, orgfile.RootTypeImage, 0)
+	require.NoError(t, err)
+	require.Len(t, files, 1)
+	link := "/-/images/" + files[0].Name
+	assert.Contains(t, get(owner, "images", http.StatusOK), link)
+	resp := MakeRequest(t, NewRequest(t, "GET", link), http.StatusOK)
+	assert.Equal(t, "image/png", resp.Header().Get("Content-Type"))
+	assert.Equal(t, png, resp.Body.Bytes())
+	MakeRequest(t, NewRequest(t, "GET", "/-/images/"+f.StoragePath+".png"), http.StatusNotFound)
+	post(owner, fmt.Sprintf("images/%d/delete", files[0].ID), nil, http.StatusSeeOther)
+	MakeRequest(t, NewRequest(t, "GET", link), http.StatusNotFound)
+	post(owner, doc+"/delete", nil, http.StatusSeeOther)
+	get(owner, doc, http.StatusNotFound)
 }
 
 func testOrgRepos(t *testing.T) {

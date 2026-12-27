@@ -23,6 +23,7 @@ import (
 	"gitea.dev/modules/structs"
 	"gitea.dev/modules/util"
 	"gitea.dev/services/audit"
+	"gitea.dev/services/orgfile"
 	repo_service "gitea.dev/services/repository"
 )
 
@@ -63,6 +64,7 @@ func DeleteOrganization(ctx context.Context, org *org_model.Organization, purge 
 		}
 	}
 
+	var orgPaths []string
 	if err := db.WithTx(ctx, func(ctx context.Context) error {
 		// Check ownership of repository.
 		count, err := repo_model.CountRepositories(ctx, repo_model.CountRepositoryOptions{OwnerID: org.ID})
@@ -79,6 +81,10 @@ func DeleteOrganization(ctx context.Context, org *org_model.Organization, purge 
 			return packages_model.ErrUserOwnPackages{UID: org.ID}
 		}
 
+		orgPaths, err = orgfile.DeleteOrganizationFiles(ctx, org.ID)
+		if err != nil {
+			return err
+		}
 		if err := deleteOrganization(ctx, org); err != nil {
 			return fmt.Errorf("DeleteOrganization: %w", err)
 		}
@@ -87,6 +93,7 @@ func DeleteOrganization(ctx context.Context, org *org_model.Organization, purge 
 		return err
 	}
 
+	orgfile.DeleteContent(orgPaths)
 	audit.Record(ctx, audit_model.OrganizationDelete, org.AsUser())
 
 	// FIXME: system notice

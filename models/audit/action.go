@@ -131,6 +131,7 @@ var (
 	OrganizationWebhookAdd              = define("organization:webhook:add", "Added webhook {webhook} to organization {scope}.")
 	OrganizationWebhookUpdate           = define("organization:webhook:update", "Updated webhook {webhook} of organization {scope}.")
 	OrganizationWebhookRemove           = define("organization:webhook:remove", "Removed webhook {webhook} of organization {scope}.")
+	OrganizationResourceACLUpdate       = define("organization:resourceacl:update", "Updated {resource} permission for {subject} in organization {scope} to {mode}.")
 
 	RepositoryCreate                 = define("repository:create", "Created repository {scope}.")
 	RepositoryCreateFork             = define("repository:fork:create", "Created fork {scope} of repository {base_repo}.")

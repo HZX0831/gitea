@@ -119,6 +119,7 @@ func LoadCommonSettings() {
 func loadCommonSettingsFrom(cfg ConfigProvider) error {
 	// a lot of logic depends on InstallLock value, so it must be loaded before any other settings
 	InstallLock = HasInstallLock(cfg)
+	InstallRequireAdmin = cfg.Section("security").Key("INSTALL_REQUIRE_ADMIN").MustBool(false)
 
 	// WARNING: don't change the sequence except you know what you are doing.
 	loadRunModeFrom(cfg)
@@ -149,6 +150,9 @@ func loadCommonSettingsFrom(cfg ConfigProvider) error {
 		return err
 	}
 	if err := loadActionsFrom(cfg); err != nil {
+		return err
+	}
+	if err := loadOrgFileFrom(cfg); err != nil {
 		return err
 	}
 	loadUIFrom(cfg)

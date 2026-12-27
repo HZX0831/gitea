@@ -1,0 +1,79 @@
+{{template "org/settings/layout_head" (dict "pageClass" "organization settings permissions")}}
+<div class="org-setting-content">
+	<h4 class="ui top attached header">
+		{{ctx.Locale.Tr "org.settings.permission"}}
+	</h4>
+	<div class="ui attached segment">
+		<div class="ui compact small menu tw-mb-3">
+			<a class="{{if eq .ResourceType "docs"}}active{{end}} item" href="{{.OrgLink}}/settings/permissions?resource=docs">{{ctx.Locale.Tr "org.docs"}}</a>
+			<a class="{{if eq .ResourceType "disk"}}active{{end}} item" href="{{.OrgLink}}/settings/permissions?resource=disk">{{ctx.Locale.Tr "org.disk"}}</a>
+			{{if .ImageHostingEnabled}}<a class="{{if eq .ResourceType "images"}}active{{end}} item" href="{{.OrgLink}}/settings/permissions?resource=images">{{ctx.Locale.Tr "org.images"}}</a>{{end}}
+		</div>
+		<p class="help">{{ctx.Locale.Tr "org.permissions.inherit"}}</p>
+		<table class="ui table">
+			<thead>
+				<tr>
+					<th>{{ctx.Locale.Tr "org.permissions.subject"}}</th>
+					<th>{{ctx.Locale.Tr "org.permissions.resource"}}</th>
+					<th>{{ctx.Locale.Tr "org.permissions.mode"}}</th>
+					<th></th>
+				</tr>
+			</thead>
+			<tbody>
+				{{range .ACLRows}}
+				<tr>
+					<td>{{.ACL.SubjectType}}: {{.SubjectName}}</td>
+					<td>{{.Resource}}</td>
+					<td>{{.ACL.Mode.ToString}}</td>
+					<td>
+						<form class="ui form form-fetch-action" action="{{$.OrgLink}}/settings/permissions/delete" method="post">
+							<input type="hidden" name="id" value="{{.ACL.ID}}">
+							<button type="submit" class="ui mini red button">{{ctx.Locale.Tr "org.permissions.delete"}}</button>
+						</form>
+					</td>
+				</tr>
+				{{else}}
+				<tr><td colspan="4">{{ctx.Locale.Tr "org.permissions.empty"}}</td></tr>
+				{{end}}
+			</tbody>
+		</table>
+	</div>
+	<h4 class="ui top attached header">
+		{{ctx.Locale.Tr "org.permissions.add"}}
+	</h4>
+	<div class="ui attached segment">
+		<form class="ui form form-fetch-action" action="{{.OrgLink}}/settings/permissions" method="post">
+			<input type="hidden" name="resource" value="{{.ResourceType}}">
+			<div class="fields">
+				<div class="field">
+					<label>{{ctx.Locale.Tr "org.permissions.subject"}}</label>
+					<select name="subject" required>
+						<option value="" selected disabled>{{ctx.Locale.Tr "org.permissions.choose"}}</option>
+						<option value="member:0">{{ctx.Locale.Tr "org.permissions.all_members"}}</option>
+						<optgroup label="{{ctx.Locale.Tr "org.teams"}}">
+							{{range .Teams}}<option value="team:{{.ID}}">{{.Name}}</option>{{end}}
+						</optgroup>
+						<optgroup label="{{ctx.Locale.Tr "org.members"}}">
+							{{range .Members}}<option value="user:{{.ID}}">{{.Name}}</option>{{end}}
+						</optgroup>
+					</select>
+				</div>
+				<div class="field">
+					<label>{{ctx.Locale.Tr "org.permissions.resource"}}</label>
+					<select name="resource_id" required>
+						{{range .Resources}}<option value="{{.ID}}">{{.Path}}</option>{{else}}<option value="0">{{ctx.Locale.Tr "org.permissions.root"}}</option>{{end}}
+					</select>
+				</div>
+				<div class="field">
+					<label>{{ctx.Locale.Tr "org.permissions.mode"}}</label>
+					<select name="mode">
+						<option value="read">{{ctx.Locale.Tr "org.permissions.read"}}</option>
+						<option value="write">{{ctx.Locale.Tr "write"}}</option>
+					</select>
+				</div>
+			</div>
+			<button type="submit" class="ui primary button">{{ctx.Locale.Tr "org.permissions.add"}}</button>
+		</form>
+	</div>
+</div>
+{{template "org/settings/layout_footer" .}}

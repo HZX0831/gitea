@@ -331,6 +331,9 @@ func setPort(port string) error {
 
 func listen(m http.Handler, handleRedirector bool) error {
 	listenAddr := setting.HTTPAddr
+	if !setting.InstallLock {
+		listenAddr = setting.ConfigSectionKeyString(setting.CfgProvider.Section("server"), "INSTALL_ADDR", listenAddr)
+	}
 	if setting.Protocol != setting.HTTPUnix && setting.Protocol != setting.FCGIUnix {
 		listenAddr = net.JoinHostPort(listenAddr, setting.HTTPPort)
 	}

@@ -50,5 +50,13 @@
 		<a class="{{if .PageIsSettingsAudit}}active {{end}}item" href="{{.OrgLink}}/settings/audit_logs">
 			{{ctx.Locale.Tr "audit.title"}}
 		</a>
+		{{if .IsOrgFileEnabled}}
+		<a class="{{if .PageIsSettingsPermissions}}active {{end}}item" href="{{.OrgLink}}/settings/permissions">
+			{{ctx.Locale.Tr "org.settings.permission"}}
+		</a>
+		{{end}}
+		<a class="{{if .PageIsSettingsSharing}}active {{end}}item" href="{{.OrgLink}}/settings/sharing">
+			{{ctx.Locale.Tr "org.settings.sharing"}}
+		</a>
 	</div>
 </div>

@@ -1,0 +1,52 @@
+{{template "base/head" .}}
+<div role="main" aria-label="{{.Title}}" class="page-content organization docs">
+	{{template "org/header" .}}
+	<div class="ui container">
+		{{template "base/alert" .}}
+		<div class="flex-text-block tw-mb-3">
+			<div class="tw-flex-1">
+				{{if .Parent}}
+					<a href="{{.OrgLink}}/docs?parent={{.Parent.ParentID}}">{{svg "octicon-arrow-left"}}</a>
+					{{.Parent.Name}}
+				{{else}}
+					{{ctx.Locale.Tr "org.docs"}}
+				{{end}}
+			</div>
+			{{if .CanWrite}}
+			<form class="ui form form-fetch-action" action="{{.BaseURL}}/mkdir" method="post">
+				<input type="hidden" name="parent" value="{{.ParentID}}">
+				<div class="flex-text-block">
+					<input type="text" name="name" placeholder="{{ctx.Locale.Tr "org.disk.folder_name"}}" required>
+					<button type="submit" class="ui button">{{ctx.Locale.Tr "org.disk.mkdir"}}</button>
+				</div>
+			</form>
+			<a class="ui primary button" href="{{.OrgLink}}/docs/new{{if .ParentID}}?parent={{.ParentID}}{{end}}">{{svg "octicon-plus"}} {{ctx.Locale.Tr "org.docs.new"}}</a>
+			{{end}}
+		</div>
+		<div class="ui attached segment">
+			<div class="flex-divided-list items-with-main">
+				{{range .Files}}
+					<div class="item tw-items-center">
+						<div class="item-leading">
+							{{if .IsDir}}{{svg "octicon-file-directory" 20}}{{else}}{{svg "octicon-file" 20}}{{end}}
+						</div>
+						<div class="item-main">
+							<div class="item-title">
+								{{if .IsDir}}
+									<a href="{{$.OrgLink}}/docs?parent={{.ID}}">{{.Name}}</a>
+								{{else}}
+									<a href="{{$.OrgLink}}/docs/{{.ID}}">{{.Name}}</a>
+								{{end}}
+							</div>
+						</div>
+						{{if not .IsDir}}<a href="{{$.BaseURL}}/{{.ID}}/download" aria-label="{{ctx.Locale.Tr "org.docs.download"}}">{{svg "octicon-download"}}</a>{{end}}
+						{{if index $.Writable .ID}}{{template "org/files_delete" (dict "BaseURL" $.BaseURL "File" . "ParentID" $.ParentID)}}{{end}}
+					</div>
+				{{else}}
+					<div class="item">{{ctx.Locale.Tr "org.docs.empty"}}</div>
+				{{end}}
+			</div>
+		</div>
+	</div>
+</div>
+{{template "base/footer" .}}

@@ -1,0 +1,48 @@
+{{template "org/settings/layout_head" (dict "pageClass" "organization settings sharing")}}
+<div class="org-setting-content">
+	<h4 class="ui top attached header">
+		{{ctx.Locale.Tr "org.settings.sharing"}}
+	</h4>
+	<div class="ui attached segment">
+		<table class="ui table">
+			<thead>
+				<tr>
+					<th>{{ctx.Locale.Tr "repository"}}</th>
+					{{range .Teams}}
+					<th>{{.Name}}</th>
+					{{end}}
+				</tr>
+			</thead>
+			<tbody>
+				{{range .Repos}}
+				{{$repo := .}}
+				<tr>
+					<td>{{$repo.Name}}</td>
+					{{range $.Teams}}
+					<td>
+						{{if or .IncludesAllRepositories .IsOwnerTeam}}
+							{{ctx.Locale.Tr "org.sharing.all_repos"}}
+						{{else}}
+						<form class="ui form form-fetch-action" action="{{$.OrgLink}}/settings/sharing" method="post">
+							<input type="hidden" name="repo_id" value="{{$repo.ID}}">
+							<input type="hidden" name="team_id" value="{{.ID}}">
+							{{if index $.TeamsMap $repo.ID .ID}}
+								<input type="hidden" name="action" value="remove">
+								<button type="submit" class="ui mini green button">{{ctx.Locale.Tr "remove"}}</button>
+							{{else}}
+								<input type="hidden" name="action" value="add">
+								<button type="submit" class="ui mini button">{{ctx.Locale.Tr "org.sharing.add"}}</button>
+							{{end}}
+						</form>
+						{{end}}
+					</td>
+					{{end}}
+				</tr>
+				{{else}}
+				<tr><td colspan="100">{{ctx.Locale.Tr "org.repos.empty"}}</td></tr>
+				{{end}}
+			</tbody>
+		</table>
+	</div>
+</div>
+{{template "org/settings/layout_footer" .}}

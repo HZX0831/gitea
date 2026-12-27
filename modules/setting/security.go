@@ -56,6 +56,7 @@ func checkHostList(key, hostList string, isBlockList bool) {
 
 var (
 	InstallLock                        bool
+	InstallRequireAdmin                bool
 	SecretKey                          string
 	InternalToken                      string // internal access token
 	LogInRememberDays                  int

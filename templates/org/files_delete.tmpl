@@ -1,0 +1,4 @@
+<form class="ui form form-fetch-action" action="{{.BaseURL}}/{{.File.ID}}/delete" method="post" data-modal-confirm="{{ctx.Locale.Tr "org.files.delete_confirm" .File.Name}}">
+	<input type="hidden" name="view_parent" value="{{.ParentID}}">
+	<button type="submit" class="ui mini red basic button">{{ctx.Locale.Tr "org.disk.delete"}}</button>
+</form>

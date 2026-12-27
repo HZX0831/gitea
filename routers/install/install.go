@@ -5,11 +5,11 @@
 package install
 
 import (
+	stdctx "context"
 	"net/http"
 	"net/mail"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -17,6 +17,7 @@ import (
 	"time"
 
 	audit_model "gitea.dev/models/audit"
+	"gitea.dev/models/auth"
 	"gitea.dev/models/db"
 	db_install "gitea.dev/models/db/install"
 	user_model "gitea.dev/models/user"
@@ -26,6 +27,7 @@ import (
 	"gitea.dev/modules/optional"
 	"gitea.dev/modules/session"
 	"gitea.dev/modules/setting"
+	"gitea.dev/modules/storage"
 	"gitea.dev/modules/templates"
 	"gitea.dev/modules/timeutil"
 	"gitea.dev/modules/web"
@@ -33,6 +35,7 @@ import (
 	"gitea.dev/routers/common"
 	"gitea.dev/services/audit"
 	auth_service "gitea.dev/services/auth"
+	"gitea.dev/services/auth/source/oauth2"
 	"gitea.dev/services/context"
 	"gitea.dev/services/forms"
 	"gitea.dev/services/versioned_migration"
@@ -56,6 +59,7 @@ func installContexter() func(next http.Handler) http.Handler {
 		"DbTypeNames":    getSupportedDbTypeNames(),
 		"EnvConfigKeys":  setting.CollectEnvConfigKeys(),
 		"CustomConfFile": setting.CustomConf,
+		"RequireAdmin":   setting.InstallRequireAdmin,
 	})
 }
 
@@ -172,6 +176,11 @@ func checkDatabase(ctx *context.Context, form *forms.InstallForm) bool {
 		}
 	} else {
 		// empty user table, check logic loophole between disable self-registration and no admin account.
+		if setting.InstallRequireAdmin && form.AdminName == "" {
+			ctx.Data["Err_Admin"] = true
+			ctx.RenderWithErrDeprecated(ctx.Tr("install.admin_required"), tplInstall, form)
+			return false
+		}
 		if form.DisableRegistration && form.AdminName == "" {
 			ctx.Data["Err_Admin"] = true
 			ctx.RenderWithErrDeprecated(ctx.Tr("install.no_admin_and_disable_registration"), tplInstall, form)
@@ -206,6 +215,18 @@ func SubmitInstall(ctx *context.Context) {
 		ctx.Data["Err_SMTP"] = ctx.Data["Err_SMTPUser"] != nil
 		ctx.Data["Err_Admin"] = ctx.Data["Err_AdminName"] != nil || ctx.Data["Err_AdminPasswd"] != nil || ctx.Data["Err_AdminEmail"] != nil
 		ctx.HTML(http.StatusOK, tplInstall)
+		return
+	}
+
+	if (form.GitHubClientID == "") != (form.GitHubClientSecret == "") {
+		ctx.Data["Err_GitHub"] = true
+		ctx.RenderWithErrDeprecated(ctx.Tr("install.github.incomplete"), tplInstall, form)
+		return
+	}
+	drive := []string{form.GDriveClientID, form.GDriveClientSecret, form.GDriveRefreshToken, form.GDriveRootFolderID}
+	if strings.Join(drive, "") != "" && slices.Contains(drive, "") {
+		ctx.Data["Err_GDrive"] = true
+		ctx.RenderWithErrDeprecated(ctx.Tr("install.gdrive.incomplete"), tplInstall, form)
 		return
 	}
 
@@ -290,7 +311,37 @@ func SubmitInstall(ctx *context.Context) {
 	if cfg == nil {
 		return
 	}
+	if form.GDriveClientID != "" {
+		checkCtx, cancel := stdctx.WithTimeout(ctx, 25*time.Second)
+		defer cancel()
+		err := storage.CheckGDriveStorage(checkCtx, setting.GDriveStorageConfig{
+			ClientID: form.GDriveClientID, ClientSecret: form.GDriveClientSecret, RefreshToken: form.GDriveRefreshToken, RootFolderID: form.GDriveRootFolderID, BasePath: "orgfiles",
+		})
+		if err != nil {
+			ctx.Data["Err_GDrive"] = true
+			ctx.RenderWithErrDeprecated(ctx.Tr("install.gdrive.failed"), tplInstall, form)
+			return
+		}
+	}
+	sourceCtx := audit.WithDoer(ctx, user_model.NewAuthSourceUser())
+	var githubSource *auth.Source
+	if form.GitHubClientID != "" {
+		githubSource = &auth.Source{
+			Type: auth.OAuth2, Name: "GitHub", IsActive: true,
+			Cfg: &oauth2.Source{Provider: "github", ClientID: form.GitHubClientID, ClientSecret: form.GitHubClientSecret},
+		}
+		if err := auth_service.CreateSource(sourceCtx, githubSource); err != nil {
+			ctx.Data["Err_GitHub"] = true
+			ctx.RenderWithErrDeprecated(ctx.Tr("install.github.failed"), tplInstall, form)
+			return
+		}
+	}
 	if !saveConfigReinitDB(ctx, cfg, form) {
+		if githubSource != nil {
+			if err := auth_service.DeleteSource(sourceCtx, githubSource); err != nil {
+				log.Error("Failed rolling back GitHub authentication source: %v", err)
+			}
+		}
 		return
 	}
 	if !initAdminUser(ctx, form) {
@@ -340,6 +391,18 @@ func fillInstallConfig(ctx *context.Context, envs []string, form *forms.InstallF
 	} else {
 		cfg.Section("server").Key("DISABLE_SSH").SetValue("false")
 		cfg.Section("server").Key("SSH_PORT").SetValue(strconv.Itoa(form.SSHPort))
+	}
+
+	if form.GDriveClientID != "" {
+		sec := cfg.Section("storage.gdrive")
+		sec.Key("STORAGE_TYPE").SetValue("gdrive")
+		sec.Key("GDRIVE_CLIENT_ID").SetValue(form.GDriveClientID)
+		sec.Key("GDRIVE_CLIENT_SECRET").SetValue(form.GDriveClientSecret)
+		sec.Key("GDRIVE_REFRESH_TOKEN").SetValue(form.GDriveRefreshToken)
+		sec.Key("GDRIVE_ROOT_FOLDER_ID").SetValue(form.GDriveRootFolderID)
+		cfg.Section("orgfile").Key("ENABLED").SetValue("true")
+		cfg.Section("orgfile").Key("STORAGE_TYPE").SetValue("gdrive")
+		cfg.Section("orgfile").Key("GDRIVE_BASE_PATH").SetValue("orgfiles/")
 	}
 
 	if form.SMTPAddr != "" {
@@ -420,13 +483,7 @@ func fillInstallConfigCleanUp(cfg setting.ConfigProvider) {
 func saveConfigReinitDB(ctx *context.Context, cfg setting.ConfigProvider, form *forms.InstallForm) bool {
 	log.Info("Save settings to custom config file %s", setting.CustomConf)
 
-	err := os.MkdirAll(filepath.Dir(setting.CustomConf), os.ModePerm)
-	if err != nil {
-		ctx.RenderWithErrDeprecated(ctx.Tr("install.save_config_failed", err), tplInstall, form)
-		return false
-	}
-
-	if err := cfg.SaveTo(setting.CustomConf); err != nil {
+	if err := cfg.Save(); err != nil {
 		ctx.RenderWithErrDeprecated(ctx.Tr("install.save_config_failed", err), tplInstall, form)
 		return false
 	}

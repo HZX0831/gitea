@@ -1,0 +1,37 @@
+{{template "base/head" .}}
+<div role="main" aria-label="{{.Title}}" class="page-content organization docs">
+	{{template "org/header" .}}
+	<div class="ui container">
+		{{template "base/alert" .}}
+		<div class="ui header">
+			{{if .File}}{{ctx.Locale.Tr "org.docs.edit"}}{{else}}{{ctx.Locale.Tr "org.docs.new"}}{{end}}
+		</div>
+		<form class="ui form form-fetch-action" action="{{.Link}}" method="post">
+			{{if .File}}<input type="hidden" name="base_revision" value="{{.File.StoragePath}}">{{end}}
+			{{if .Version}}<p>{{ctx.Locale.Tr "org.docs.restore_hint" .Version}}</p>{{end}}
+			<input type="hidden" name="parent" value="{{.ParentID}}">
+			<div class="required field">
+				<label>{{ctx.Locale.Tr "org.docs.title"}}</label>
+				<input name="title" value="{{.DocTitle}}" required>
+			</div>
+			<div class="field">
+				<label>{{ctx.Locale.Tr "org.docs.content"}}</label>
+				{{template "shared/combomarkdowneditor" (dict
+					"MarkdownEditorContext" (ctx.MiscUtils.MarkdownEditorGeneral $.Org.AsUser)
+					"TextareaName" "content"
+					"TextareaContent" .Content
+					"TextareaPlaceholder" (ctx.Locale.Tr "org.docs.content_placeholder")
+				)}}
+			</div>
+			<div class="field">
+				<label>{{ctx.Locale.Tr "org.docs.message"}}</label>
+				<input name="message" value="">
+			</div>
+			<div class="flex-text-block tw-justify-end">
+				<a class="ui basic button" href="{{.OrgLink}}/docs">{{ctx.Locale.Tr "cancel"}}</a>
+				<button type="submit" class="ui primary button">{{ctx.Locale.Tr "repo.wiki.save_page"}}</button>
+			</div>
+		</form>
+	</div>
+</div>
+{{template "base/footer" .}}

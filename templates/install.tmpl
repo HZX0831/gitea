@@ -200,6 +200,44 @@
 							</div>
 						</details>
 
+						<details class="optional field" {{if or .Err_GitHub .github_client_id}}open{{end}}>
+							<summary class="right-content tw-py-2">GitHub OAuth</summary>
+							<p>{{ctx.Locale.Tr "install.github.hint"}}</p>
+							<div class="inline field">
+								<label for="github_callback">{{ctx.Locale.Tr "install.github.callback"}}</label>
+								<input id="github_callback" value="{{.app_url}}user/oauth2/GitHub/callback" readonly>
+							</div>
+							<div class="inline field">
+								<label for="github_client_id">{{ctx.Locale.Tr "install.client_id"}}</label>
+								<input id="github_client_id" name="github_client_id" value="{{.github_client_id}}" autocomplete="off">
+							</div>
+							<div class="inline field">
+								<label for="github_client_secret">{{ctx.Locale.Tr "install.client_secret"}}</label>
+								<input id="github_client_secret" name="github_client_secret" type="password" autocomplete="new-password">
+							</div>
+						</details>
+
+						<details class="optional field" {{if or .Err_GDrive .gdrive_client_id}}open{{end}}>
+							<summary class="right-content tw-py-2">Google Drive</summary>
+							<p>{{ctx.Locale.Tr "install.gdrive.hint"}}</p>
+							<div class="inline field">
+								<label for="gdrive_client_id">{{ctx.Locale.Tr "install.client_id"}}</label>
+								<input id="gdrive_client_id" name="gdrive_client_id" value="{{.gdrive_client_id}}" autocomplete="off">
+							</div>
+							<div class="inline field">
+								<label for="gdrive_client_secret">{{ctx.Locale.Tr "install.client_secret"}}</label>
+								<input id="gdrive_client_secret" name="gdrive_client_secret" type="password" autocomplete="new-password">
+							</div>
+							<div class="inline field">
+								<label for="gdrive_refresh_token">{{ctx.Locale.Tr "install.refresh_token"}}</label>
+								<input id="gdrive_refresh_token" name="gdrive_refresh_token" type="password" autocomplete="new-password">
+							</div>
+							<div class="inline field">
+								<label for="gdrive_root_folder_id">{{ctx.Locale.Tr "install.root_folder_id"}}</label>
+								<input id="gdrive_root_folder_id" name="gdrive_root_folder_id" value="{{.gdrive_root_folder_id}}" autocomplete="off">
+							</div>
+						</details>
+
 						<!-- Server and other services -->
 						<details class="optional field" {{if .Err_Services}}open{{end}}>
 							<summary class="right-content tw-py-2 {{if .Err_Services}}tw-text-red{{end}}">
@@ -225,11 +263,11 @@
 						</details>
 
 						<!-- Admin -->
-						<details class="optional field" {{if .Err_Admin}}open{{end}}>
+						<details class="optional field" {{if or .Err_Admin .RequireAdmin}}open{{end}}>
 							<summary class="right-content tw-py-2 {{if .Err_Admin}}tw-text-red{{end}}">
 								{{ctx.Locale.Tr "install.admin_title"}}
 							</summary>
-							<p class="center">{{ctx.Locale.Tr "install.admin_setting_desc"}}</p>
+							<p class="center">{{if .RequireAdmin}}{{ctx.Locale.Tr "install.admin_required"}}{{else}}{{ctx.Locale.Tr "install.admin_setting_desc"}}{{end}}</p>
 							<div class="inline field {{if .Err_AdminName}}error{{end}}">
 								<label for="admin_name">{{ctx.Locale.Tr "install.admin_name"}}</label>
 								<input id="admin_name" name="admin_name" value="{{.admin_name}}">
